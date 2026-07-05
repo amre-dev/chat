@@ -172,9 +172,8 @@
     <main id="messages"></main>
 
     <div id="authArea" class="authWrap">
-      <input id="emailInput" type="email" placeholder="اكتب بريدك الإلكتروني" />
-      <button id="googleSignIn" class="authBtn">تسجيل الدخول عبر البريد الإلكتروني</button>
-      <div class="hint">إذا لم يكن البريد متاحًا، سيُفتح دخول زائر تلقائيًا.</div>
+      <button id="googleSignIn" class="authBtn">الدخول كزائر</button>
+      <div class="hint">سيتم الدخول بدون بريد إلكتروني، وسيتوفر إرسال واستقبال الرسائل فورًا.</div>
     </div>
 
     <footer id="chatFooter" style="display:none;">
@@ -200,7 +199,6 @@
     const chatFooter = document.getElementById('chatFooter');
 
     const googleSignIn = document.getElementById('googleSignIn');
-    const emailInput = document.getElementById('emailInput');
     const messageInput = document.getElementById('messageInput');
     const sendBtn = document.getElementById('sendBtn');
 
@@ -328,22 +326,13 @@
     }
 
     googleSignIn.addEventListener('click', async () => {
-      const email = (emailInput.value || '').trim();
-
       try {
-        if (email) {
-          const { error } = await supabaseClient.auth.signInWithOtp({ email });
-          if (error) throw error;
-          alert('تم إرسال رابط الدخول إلى بريدك الإلكتروني.');
-          return;
-        }
-
         const { error } = await supabaseClient.auth.signInAnonymously();
         if (error) throw error;
         alert('تم الدخول كزائر.');
       } catch (err) {
         console.error('Auth error:', err);
-        alert('فشل تسجيل الدخول. جرّب بريدًا صحيحًا أو حاول لاحقًا.');
+        alert('فشل الدخول كزائر. حاول مرة أخرى لاحقًا.');
       }
     });
 
