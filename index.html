@@ -1,0 +1,386 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>دردشة مجموعة واحدة (Supabase Realtime)</title>
+
+  <style>
+    :root{
+      --bg:#0b0f19;
+      --panel:#111827;
+      --panel2:#0f172a;
+      --text:#e5e7eb;
+      --muted:#94a3b8;
+      --border:#253246;
+      --accent:#60a5fa;
+      --bubble:#0b2a3a;
+      --bubble2:#111c2b;
+    }
+    body{
+      margin:0;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      display:flex;
+      justify-content:center;
+      padding:24px;
+    }
+    .app{
+      width: 420px;
+      max-width: 95vw;
+      background: linear-gradient(180deg, rgba(17,24,39,.8), rgba(15,23,42,.8));
+      border:1px solid var(--border);
+      border-radius:16px;
+      overflow:hidden;
+      box-shadow: 0 10px 40px rgba(0,0,0,.35);
+    }
+    header{
+      padding:14px 16px;
+      background: var(--panel);
+      border-bottom:1px solid var(--border);
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:12px;
+    }
+    header .title{
+      font-weight:800;
+      letter-spacing:.2px;
+    }
+    header .user{
+      color: var(--muted);
+      font-size:12px;
+      max-width: 180px;
+      overflow:hidden;
+      text-overflow:ellipsis;
+      white-space:nowrap;
+    }
+    main{
+      padding:14px 12px;
+      background: var(--bg);
+      height: 62vh;
+      min-height: 420px;
+      overflow:auto;
+    }
+    .empty{
+      color: var(--muted);
+      text-align:center;
+      margin-top:40px;
+      font-size:14px;
+    }
+    .msg{
+      display:flex;
+      flex-direction:column;
+      gap:6px;
+      margin:10px 6px;
+    }
+    .meta{
+      font-size:12px;
+      color: var(--muted);
+      display:flex;
+      gap:8px;
+      align-items:baseline;
+      justify-content:flex-start;
+      flex-direction:row-reverse;
+      text-align:right;
+    }
+    .bubble{
+      max-width: 85%;
+      padding:10px 12px;
+      border:1px solid var(--border);
+      border-radius:12px;
+      background: var(--bubble2);
+      line-height:1.55;
+      white-space:pre-wrap;
+      word-break:break-word;
+      direction: rtl;
+    }
+    .me .bubble{
+      background: var(--bubble);
+      border-color: rgba(96,165,250,.35);
+    }
+
+    footer{
+      padding:12px;
+      background: var(--panel);
+      border-top:1px solid var(--border);
+      display:flex;
+      gap:10px;
+      align-items:center;
+    }
+    #chatFooter[style*="display:none"]{
+      display:none !important;
+    }
+
+    input{
+      flex:1;
+      height:44px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: var(--panel2);
+      color: var(--text);
+      padding:0 12px;
+      outline:none;
+    }
+    button{
+      height:44px;
+      padding:0 14px;
+      border-radius:12px;
+      border:1px solid rgba(96,165,250,.35);
+      background: rgba(96,165,250,.12);
+      color: var(--text);
+      cursor:pointer;
+      font-weight:800;
+    }
+    button:disabled{
+      opacity:.6;
+      cursor:not-allowed;
+    }
+
+    .authWrap{
+      padding:16px;
+      background: var(--panel);
+    }
+    .authBtn{
+      width:100%;
+      height:46px;
+      border-radius:12px;
+      border:1px solid var(--border);
+      background: rgba(255,255,255,.03);
+      color: var(--text);
+      cursor:pointer;
+      font-weight:900;
+    }
+    .hint{
+      color: var(--muted);
+      font-size:12px;
+      margin-top:10px;
+      line-height:1.6;
+      text-align:center;
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app">
+    <header>
+      <div class="title">مجموعة واحدة</div>
+      <div class="user" id="userLabel">—</div>
+    </header>
+
+    <main id="messages"></main>
+
+    <div id="authArea" class="authWrap">
+      <input id="emailInput" type="email" placeholder="اكتب بريدك الإلكتروني" />
+      <button id="googleSignIn" class="authBtn">تسجيل الدخول عبر البريد الإلكتروني</button>
+      <div class="hint">إذا لم يكن البريد متاحًا، سيُفتح دخول زائر تلقائيًا.</div>
+    </div>
+
+    <footer id="chatFooter" style="display:none;">
+      <input id="messageInput" placeholder="اكتب رسالتك..." maxlength="2000" />
+      <button id="sendBtn">إرسال</button>
+    </footer>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // ========= عدّل القيم التالية =========
+    const SUPABASE_URL = "https://ttpvqdflrksrutkcugyw.supabase.co";
+    const SUPABASE_ANON_KEY = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InR0cHZxZGZscmtzcnV0a2N1Z3l3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMyNjcwMDMsImV4cCI6MjA5ODg0MzAwM30.NmwyjUIkoLPX0z4jCuQEa382hIKNKPaxEnhXF65A124";
+    // ===================================
+
+    const groupId = 1;
+
+    const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
+
+    const messagesEl = document.getElementById('messages');
+    const userLabel = document.getElementById('userLabel');
+    const authArea = document.getElementById('authArea');
+    const chatFooter = document.getElementById('chatFooter');
+
+    const googleSignIn = document.getElementById('googleSignIn');
+    const emailInput = document.getElementById('emailInput');
+    const messageInput = document.getElementById('messageInput');
+    const sendBtn = document.getElementById('sendBtn');
+
+    let currentUser = null;
+    let subscription = null;
+
+    function escapeHtml(str){
+      return String(str).replace(/[&<>"']/g, (m) => ({
+        "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#039;"
+      }[m]));
+    }
+
+    function formatTime(ts){
+      try{
+        const d = new Date(ts);
+        return d.toLocaleTimeString('ar', {hour:'2-digit', minute:'2-digit'});
+      }catch(e){
+        return '';
+      }
+    }
+
+    function scrollToBottom(){
+      messagesEl.scrollTop = messagesEl.scrollHeight;
+    }
+
+    function setAuthedUI(authed){
+      if (authed){
+        authArea.style.display = 'none';
+        chatFooter.style.display = 'flex';
+      }else{
+        authArea.style.display = 'block';
+        chatFooter.style.display = 'none';
+        messagesEl.innerHTML = '<div class="empty">سجّل الدخول لعرض الرسائل.</div>';
+      }
+    }
+
+    function renderMessage(msg, isMe){
+      const wrapper = document.createElement('div');
+      wrapper.className = 'msg' + (isMe ? ' me' : '');
+      const name = isMe ? 'أنت' : (msg.user_id.slice(0,8) + '…');
+
+      wrapper.innerHTML = `
+        <div class="meta">
+          <span>${escapeHtml(name)}</span>
+          <span>•</span>
+          <span>${escapeHtml(formatTime(msg.created_at))}</span>
+        </div>
+        <div class="bubble">${escapeHtml(msg.content)}</div>
+      `;
+      return wrapper;
+    }
+
+    async function loadMessages(){
+      const { data, error } = await supabaseClient
+        .from('messages')
+        .select('id, user_id, content, created_at')
+        .eq('group_id', groupId)
+        .order('created_at', { ascending: true })
+        .limit(200);
+
+      if (error) {
+        console.error('loadMessages error:', error);
+        return;
+      }
+
+      messagesEl.innerHTML = '';
+      if (!data || data.length === 0){
+        messagesEl.innerHTML = '<div class="empty">لا توجد رسائل بعد.</div>';
+        return;
+      }
+
+      for (const msg of data){
+        const isMe = currentUser && msg.user_id === currentUser.id;
+        messagesEl.appendChild(renderMessage(msg, isMe));
+      }
+      scrollToBottom();
+    }
+
+    async function sendMessage(){
+      const text = (messageInput.value || '').trim();
+      if (!text) return;
+
+      sendBtn.disabled = true;
+      try{
+        const { error } = await supabaseClient.from('messages').insert({
+          group_id: groupId,
+          user_id: currentUser.id,
+          content: text
+        });
+        if (error) throw error;
+
+        messageInput.value = '';
+        // Realtime سيضيفها للمستعرض
+      }catch(err){
+        console.error(err);
+        alert('فشل إرسال الرسالة. تأكد من تسجيل الدخول واتصال الانترنت.');
+      }finally{
+        sendBtn.disabled = false;
+      }
+    }
+
+    function startRealtime(){
+      if (subscription) return;
+
+      subscription = supabaseClient
+        .channel('group-1-messages')
+        .on(
+          'postgres_changes',
+          {
+            event: '*',
+            schema: 'public',
+            table: 'messages',
+            filter: `group_id=eq.${groupId}`
+          },
+          (payload) => {
+            if (payload.eventType !== 'INSERT') return;
+            const msg = payload.new;
+
+            const isMe = currentUser && msg.user_id === currentUser.id;
+            messagesEl.appendChild(renderMessage(msg, isMe));
+            scrollToBottom();
+          }
+        )
+        .subscribe();
+    }
+
+    googleSignIn.addEventListener('click', async () => {
+      const email = (emailInput.value || '').trim();
+
+      try {
+        if (email) {
+          const { error } = await supabaseClient.auth.signInWithOtp({ email });
+          if (error) throw error;
+          alert('تم إرسال رابط الدخول إلى بريدك الإلكتروني.');
+          return;
+        }
+
+        const { error } = await supabaseClient.auth.signInAnonymously();
+        if (error) throw error;
+        alert('تم الدخول كزائر.');
+      } catch (err) {
+        console.error('Auth error:', err);
+        alert('فشل تسجيل الدخول. جرّب بريدًا صحيحًا أو حاول لاحقًا.');
+      }
+    });
+
+    sendBtn.addEventListener('click', sendMessage);
+    messageInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') sendMessage();
+    });
+
+    // Auth state
+    supabaseClient.auth.onAuthStateChange(async (_event, session) => {
+      if (session && session.user){
+        currentUser = session.user;
+        userLabel.textContent = currentUser.email || currentUser.id;
+
+        setAuthedUI(true);
+        await loadMessages();
+        startRealtime();
+      }else{
+        currentUser = null;
+        userLabel.textContent = '—';
+        setAuthedUI(false);
+      }
+    });
+
+    // initial
+    supabaseClient.auth.getSession().then(({ data }) => {
+      const session = data.session;
+      if (session && session.user){
+        currentUser = session.user;
+        userLabel.textContent = currentUser.email || currentUser.id;
+        setAuthedUI(true);
+        loadMessages();
+        startRealtime();
+      }else{
+        setAuthedUI(false);
+      }
+    });
+  </script>
+</body>
+</html>
